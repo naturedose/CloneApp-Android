@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "*.zip"
+      - ".github/workflows/build.yml"
 
 permissions:
   contents: read
@@ -25,7 +26,7 @@ jobs:
           test -n "$archive"
           mkdir source
           unzip -q "$archive" -d source
-          project="$(find source -type f -name settings.gradle -printf '%h\n' | head -n 1)"
+          project="$(find source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | head -n 1)"
           test -n "$project"
           echo "PROJECT_DIR=$project" >> "$GITHUB_ENV"
 
@@ -35,13 +36,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android SDK and NDK
+        shell: bash
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;21.4.7075529"
+          set -e
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;21.4.7075529"
 
       - name: Build debug APK
         shell: bash
