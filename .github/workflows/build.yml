@@ -1,0 +1,65 @@
+name: Build Clone App APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "*.zip"
+
+permissions:
+  contents: read
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract uploaded Android project
+        shell: bash
+        run: |
+          set -e
+          archive="$(find . -maxdepth 1 -type f -name '*.zip' | head -n 1)"
+          test -n "$archive"
+          mkdir source
+          unzip -q "$archive" -d source
+          project="$(find source -type f -name settings.gradle -printf '%h\n' | head -n 1)"
+          test -n "$project"
+          echo "PROJECT_DIR=$project" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK and NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;21.4.7075529"
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          cd "$PROJECT_DIR"
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          find "$PROJECT_DIR/app/build/outputs/apk" -type f -name '*.apk' -print
+          test -n "$(find "$PROJECT_DIR/app/build/outputs/apk" -type f -name '*.apk' -print -quit)"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CloneApp-debug-apks
+          path: source/**/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
